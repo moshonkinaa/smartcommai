@@ -33,6 +33,7 @@ TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]  # Your personal chat ID
 
 MOSCOW_TZ = pytz.timezone("Europe/Moscow")
+PARIS_TZ = pytz.timezone("Europe/Paris")
 
 # ─── Logging ──────────────────────────────────────────────────────────────────
 
@@ -247,7 +248,7 @@ async def send_article_to_telegram(article: str, lang: str, topic: str):
 
 async def scheduled_article_job():
     """Generate and send article. Alternates EN/FR each time."""
-    now = datetime.now(MOSCOW_TZ)
+    now = datetime.now(PARIS_TZ)
     # Tuesday = EN, Thursday = FR
     lang = "en" if now.weekday() == 1 else "fr"
 
@@ -329,7 +330,7 @@ async def cmd_topics(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    now = datetime.now(MOSCOW_TZ)
+    now = datetime.now(PARIS_TZ)
     await update.message.reply_text(
         f"🟢 *Бот работает*\n\n"
         f"🕐 Время MSK: {now.strftime('%H:%M %d.%m.%Y')}\n"
@@ -378,11 +379,11 @@ def main():
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CallbackQueryHandler(handle_callback))
 
-    # Schedule: Tuesday and Thursday at 12:00 Moscow time
-    scheduler = AsyncIOScheduler(timezone=MOSCOW_TZ)
+    # Schedule: Tuesday and Thursday at 16:00 Paris time
+    scheduler = AsyncIOScheduler(timezone=PARIS_TZ)
     scheduler.add_job(
         scheduled_article_job,
-        CronTrigger(day_of_week="tue,thu", hour=12, minute=0, timezone=MOSCOW_TZ),
+        CronTrigger(day_of_week="tue,thu", hour=16, minute=0, timezone=PARIS_TZ),
         id="linkedin_article",
         name="Generate LinkedIn article",
     )
