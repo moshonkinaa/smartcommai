@@ -33,7 +33,6 @@ TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 TELEGRAM_CHAT_ID = os.environ["TELEGRAM_CHAT_ID"]  # Your personal chat ID
 
 MOSCOW_TZ = pytz.timezone("Europe/Moscow")
-PARIS_TZ = pytz.timezone("Europe/Paris")
 
 # ─── Logging ──────────────────────────────────────────────────────────────────
 
@@ -248,7 +247,7 @@ async def send_article_to_telegram(article: str, lang: str, topic: str):
 
 async def scheduled_article_job():
     """Generate and send article. Alternates EN/FR each time."""
-    now = datetime.now(PARIS_TZ)
+    now = datetime.now(MOSCOW_TZ)
     # Tuesday = EN, Thursday = FR
     lang = "en" if now.weekday() == 1 else "fr"
 
@@ -330,7 +329,7 @@ async def cmd_topics(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def cmd_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    now = datetime.now(PARIS_TZ)
+    now = datetime.now(MOSCOW_TZ)
     await update.message.reply_text(
         f"🟢 *Бот работает*\n\n"
         f"🕐 Время MSK: {now.strftime('%H:%M %d.%m.%Y')}\n"
@@ -367,9 +366,27 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ─── Main ─────────────────────────────────────────────────────────────────────
 
 
+async def post_init(application):
+    """Called after the bot app is initialized — event loop is running here."""
+    scheduler = AsyncIOScheduler(timezone=MOSCOW_TZ)
+    scheduler.add_job(
+        scheduled_article_job,
+        CronTrigger(day_of_week="tue,thu", hour=12, minute=0, timezone=MOSCOW_TZ),
+        id="linkedin_article",
+        name="Generate LinkedIn article",
+    )
+    scheduler.start()
+    logger.info("Scheduler started: Tue & Thu at 12:00 MSK")
+
+
 def main():
     """Start the bot with scheduler."""
-    app = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
+    app = (
+        Application.builder()
+        .token(TELEGRAM_BOT_TOKEN)
+        .post_init(post_init)
+        .build()
+    )
 
     # Register handlers
     app.add_handler(CommandHandler("start", cmd_start))
@@ -379,18 +396,7 @@ def main():
     app.add_handler(CommandHandler("status", cmd_status))
     app.add_handler(CallbackQueryHandler(handle_callback))
 
-    # Schedule: Tuesday and Thursday at 16:00 Paris time
-    scheduler = AsyncIOScheduler(timezone=PARIS_TZ)
-    scheduler.add_job(
-        scheduled_article_job,
-        CronTrigger(day_of_week="tue,thu", hour=16, minute=0, timezone=PARIS_TZ),
-        id="linkedin_article",
-        name="Generate LinkedIn article",
-    )
-    scheduler.start()
-    logger.info("Scheduler started: Tue & Thu at 12:00 MSK")
-
-    # Run bot
+    # Run bot (event loop starts here, then post_init fires the scheduler)
     app.run_polling(drop_pending_updates=True)
 
 
